@@ -179,6 +179,30 @@ export class MasterOperatorBindingService {
       `Получение списка операторов${stageId ? ` для участка ID: ${stageId}` : ''}`,
     );
 
+    let stageMachineIds: number[] | undefined;
+
+    if (stageId !== undefined) {
+      const stage = await this.prisma.productionStageLevel1.findUnique({
+        where: { stageId },
+        select: { stageId: true },
+      });
+
+      if (!stage) {
+        throw new NotFoundException(`Участок с ID ${stageId} не найден`);
+      }
+
+      const stageMachines = await this.prisma.machine.findMany({
+        where: {
+          machinesStages: {
+            some: { stageId },
+          },
+        },
+        select: { machineId: true },
+      });
+
+      stageMachineIds = stageMachines.map((machine) => machine.machineId);
+    }
+
     // Ищем роль "Оператор"
     const operatorRole = await this.prisma.role.findFirst({
       where: {
@@ -221,9 +245,19 @@ export class MasterOperatorBindingService {
       },
     });
 
-    this.logger.log(`Найдено ${users.length} операторов`);
+    const filteredUsers = stageMachineIds
+      ? users.filter((user) => {
+          const activeBinding = user.operatorMachineBindings[0] || null;
 
-    return users.map((user) => {
+          // На выбранном участке показываем свободных операторов и операторов,
+          // привязанных только к станкам этого участка.
+          return !activeBinding || stageMachineIds.includes(activeBinding.machineId);
+        })
+      : users;
+
+    this.logger.log(`Найдено ${filteredUsers.length} операторов${stageId ? ` для участка ID ${stageId}` : ''}`);
+
+    return filteredUsers.map((user) => {
       const activeBinding = user.operatorMachineBindings[0] || null;
 
       return {

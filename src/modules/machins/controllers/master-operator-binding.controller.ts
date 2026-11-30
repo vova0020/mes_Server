@@ -9,12 +9,7 @@
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-  ApiQuery,
-} from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { MasterOperatorBindingService } from '../services/master-operator-binding.service';
 import {
   GetMasterSegmentsQueryDto,
@@ -31,7 +26,7 @@ import {
   MasterChangeNumberResponseDto,
 } from '../dto/master-operator-binding.dto';
 
-@ApiTags('РџСЂРёРІСЏР·РєР° РѕРїРµСЂР°С‚РѕСЂРѕРІ РјР°СЃС‚РµСЂРѕРј')
+@ApiTags('Привязка операторов мастером')
 @Controller('machins/master/operator-binding')
 export class MasterOperatorBindingController {
   private readonly logger = new Logger(MasterOperatorBindingController.name);
@@ -41,28 +36,28 @@ export class MasterOperatorBindingController {
   ) {}
 
   /**
-   * 1) РџРѕР»СѓС‡РёС‚СЊ СЃРїРёСЃРѕРє СѓС‡Р°СЃС‚РєРѕРІ, РґРѕСЃС‚СѓРїРЅС‹С… РјР°СЃС‚РµСЂСѓ
+   * 1) Получить список участков, доступных мастеру
    * GET /machins/master/operator-binding/segments?masterId=1
    */
   @Get('segments')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'РџРѕР»СѓС‡РёС‚СЊ СѓС‡Р°СЃС‚РєРё РјР°СЃС‚РµСЂР°',
+    summary: 'Получить участки мастера',
     description:
-      'Р’РѕР·РІСЂР°С‰Р°РµС‚ СЃРїРёСЃРѕРє РїСЂРѕРёР·РІРѕРґСЃС‚РІРµРЅРЅС‹С… СѓС‡Р°СЃС‚РєРѕРІ (СЌС‚Р°РїРѕРІ 1-РіРѕ СѓСЂРѕРІРЅСЏ), Рє РєРѕС‚РѕСЂС‹Рј РїСЂРёРІСЏР·Р°РЅ РјР°СЃС‚РµСЂ',
+      'Возвращает список производственных участков (этапов 1-го уровня), к которым привязан мастер',
   })
   @ApiQuery({
     name: 'masterId',
     required: true,
     type: Number,
-    description: 'ID РјР°СЃС‚РµСЂР° (РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ)',
+    description: 'ID мастера (пользователя)',
   })
   @ApiResponse({
     status: 200,
-    description: 'РЎРїРёСЃРѕРє СѓС‡Р°СЃС‚РєРѕРІ РјР°СЃС‚РµСЂР°',
+    description: 'Список участков мастера',
     type: [MasterSegmentResponseDto],
   })
-  @ApiResponse({ status: 404, description: 'РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ РЅРµ РЅР°Р№РґРµРЅ' })
+  @ApiResponse({ status: 404, description: 'Пользователь не найден' })
   async getMasterSegments(
     @Query() query: GetMasterSegmentsQueryDto,
   ): Promise<MasterSegmentResponseDto[]> {
@@ -73,28 +68,28 @@ export class MasterOperatorBindingController {
   }
 
   /**
-   * 2) РџРѕР»СѓС‡РёС‚СЊ СЃС‚Р°РЅРєРё СѓС‡Р°СЃС‚РєР° СЃ РёРЅС„РѕСЂРјР°С†РёРµР№ Рѕ РїСЂРёРІСЏР·Р°РЅРЅС‹С… РѕРїРµСЂР°С‚РѕСЂР°С…
+   * 2) Получить станки участка с информацией о привязанных операторах
    * GET /machins/master/operator-binding/machines?stageId=1
    */
   @Get('machines')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'РџРѕР»СѓС‡РёС‚СЊ СЃС‚Р°РЅРєРё СѓС‡Р°СЃС‚РєР° СЃ РѕРїРµСЂР°С‚РѕСЂР°РјРё',
+    summary: 'Получить станки участка с операторами',
     description:
-      'Р’РѕР·РІСЂР°С‰Р°РµС‚ СЃРїРёСЃРѕРє СЃС‚Р°РЅРєРѕРІ РґР»СЏ СѓРєР°Р·Р°РЅРЅРѕРіРѕ СѓС‡Р°СЃС‚РєР° СЃ РёРЅС„РѕСЂРјР°С†РёРµР№ Рѕ РїСЂРёРІСЏР·Р°РЅРЅС‹С… РѕРїРµСЂР°С‚РѕСЂР°С… (СЃС‚Р°С‚СѓСЃ, РєРѕРґ, РЅР°Р·РІР°РЅРёРµ, РєРѕР»РёС‡РµСЃС‚РІРѕ РѕРїРµСЂР°С‚РѕСЂРѕРІ, РёС… РґР°РЅРЅС‹Рµ Рё РІСЂРµРјСЏ РїСЂРёРІСЏР·РєРё)',
+      'Возвращает станки указанного участка с информацией о привязанных операторах: статус, код, название, количество операторов, данные операторов и время привязки',
   })
   @ApiQuery({
     name: 'stageId',
     required: true,
     type: Number,
-    description: 'ID СѓС‡Р°СЃС‚РєР° (СЌС‚Р°РїР° 1-РіРѕ СѓСЂРѕРІРЅСЏ)',
+    description: 'ID участка (этапа 1-го уровня)',
   })
   @ApiResponse({
     status: 200,
-    description: 'РЎРїРёСЃРѕРє СЃС‚Р°РЅРєРѕРІ СЃ РѕРїРµСЂР°С‚РѕСЂР°РјРё',
+    description: 'Список станков с операторами',
     type: [SegmentMachineWithOperatorsDto],
   })
-  @ApiResponse({ status: 404, description: 'РЈС‡Р°СЃС‚РѕРє РЅРµ РЅР°Р№РґРµРЅ' })
+  @ApiResponse({ status: 404, description: 'Участок не найден' })
   async getSegmentMachines(
     @Query() query: GetSegmentMachinesQueryDto,
   ): Promise<SegmentMachineWithOperatorsDto[]> {
@@ -107,25 +102,25 @@ export class MasterOperatorBindingController {
   }
 
   /**
-   * 3) РџРѕР»СѓС‡РёС‚СЊ СЃРїРёСЃРѕРє РІСЃРµС… РѕРїРµСЂР°С‚РѕСЂРѕРІ
+   * 3) Получить список всех операторов
    * GET /machins/master/operator-binding/operators?stageId=1
    */
   @Get('operators')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'РџРѕР»СѓС‡РёС‚СЊ СЃРїРёСЃРѕРє РѕРїРµСЂР°С‚РѕСЂРѕРІ',
+    summary: 'Получить список операторов',
     description:
-      'Р’РѕР·РІСЂР°С‰Р°РµС‚ СЃРїРёСЃРѕРє РІСЃРµС… РїРѕР»СЊР·РѕРІР°С‚РµР»РµР№ СЃ СЂРѕР»СЊСЋ "РћРїРµСЂР°С‚РѕСЂ" СЃ РёРЅС„РѕСЂРјР°С†РёРµР№ Рѕ С‚РµРєСѓС‰РµР№ РїСЂРёРІСЏР·РєРµ Рє СЃС‚Р°РЅРєСѓ',
+      'Возвращает пользователей с ролью «Оператор» с информацией о текущей привязке к станку',
   })
   @ApiQuery({
     name: 'stageId',
     required: false,
     type: Number,
-    description: 'ID СѓС‡Р°СЃС‚РєР° РґР»СЏ С„РёР»СЊС‚СЂР°С†РёРё (РѕРїС†РёРѕРЅР°Р»СЊРЅРѕ)',
+    description: 'ID участка для фильтрации (необязательно)',
   })
   @ApiResponse({
     status: 200,
-    description: 'РЎРїРёСЃРѕРє РѕРїРµСЂР°С‚РѕСЂРѕРІ',
+    description: 'Список операторов',
     type: [OperatorInfoDto],
   })
   async getOperators(
@@ -138,28 +133,28 @@ export class MasterOperatorBindingController {
   }
 
   /**
-   * 4) РџСЂРёРІСЏР·Р°С‚СЊ РѕРїРµСЂР°С‚РѕСЂР° Рє СЃС‚Р°РЅРєСѓ
+   * 4) Привязать оператора к станку
    * POST /machins/master/operator-binding/bind
    */
   @Post('bind')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'РџСЂРёРІСЏР·Р°С‚СЊ РѕРїРµСЂР°С‚РѕСЂР° Рє СЃС‚Р°РЅРєСѓ',
+    summary: 'Привязать оператора к станку',
     description:
-      'РњР°СЃС‚РµСЂ РїСЂРёРІСЏР·С‹РІР°РµС‚ РѕРїРµСЂР°С‚РѕСЂР° Рє СЃС‚Р°РЅРєСѓ. РњРѕР¶РЅРѕ СѓРєР°Р·Р°С‚СЊ РЅРѕРјРµСЂ РѕРїРµСЂР°С‚РѕСЂР° вЂ” РµСЃР»Рё РЅРѕРјРµСЂ Р·Р°РЅСЏС‚, РѕСЃС‚Р°Р»СЊРЅС‹Рµ СЃРґРІРёРіР°СЋС‚СЃСЏ.',
+      'Мастер привязывает оператора к станку. Можно указать номер оператора — если номер занят, остальные сдвигаются.',
   })
   @ApiResponse({
     status: 200,
-    description: 'РћРїРµСЂР°С‚РѕСЂ СѓСЃРїРµС€РЅРѕ РїСЂРёРІСЏР·Р°РЅ',
+    description: 'Оператор успешно привязан',
     type: MasterBindOperatorResponseDto,
   })
   @ApiResponse({
     status: 404,
-    description: 'РћРїРµСЂР°С‚РѕСЂ РёР»Рё СЃС‚Р°РЅРѕРє РЅРµ РЅР°Р№РґРµРЅ',
+    description: 'Оператор или станок не найден',
   })
   @ApiResponse({
     status: 409,
-    description: 'РћРїРµСЂР°С‚РѕСЂ СѓР¶Рµ РїСЂРёРІСЏР·Р°РЅ Рє РґСЂСѓРіРѕРјСѓ СЃС‚Р°РЅРєСѓ',
+    description: 'Оператор уже привязан к другому станку',
   })
   async bindOperator(
     @Body() dto: MasterBindOperatorDto,
@@ -175,23 +170,23 @@ export class MasterOperatorBindingController {
   }
 
   /**
-   * 5) РћС‚РІСЏР·Р°С‚СЊ РѕРїРµСЂР°С‚РѕСЂР° РѕС‚ СЃС‚Р°РЅРєР°
+   * 5) Отвязать оператора от станка
    * POST /machins/master/operator-binding/unbind
    */
   @Post('unbind')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'РћС‚РІСЏР·Р°С‚СЊ РѕРїРµСЂР°С‚РѕСЂР° РѕС‚ СЃС‚Р°РЅРєР°',
-    description: 'РњР°СЃС‚РµСЂ РѕС‚РІСЏР·С‹РІР°РµС‚ РѕРїРµСЂР°С‚РѕСЂР° РѕС‚ СЃС‚Р°РЅРєР°',
+    summary: 'Отвязать оператора от станка',
+    description: 'Мастер отвязывает оператора от станка',
   })
   @ApiResponse({
     status: 200,
-    description: 'РћРїРµСЂР°С‚РѕСЂ СѓСЃРїРµС€РЅРѕ РѕС‚РІСЏР·Р°РЅ',
+    description: 'Оператор успешно отвязан',
     type: MasterUnbindOperatorResponseDto,
   })
   @ApiResponse({
     status: 404,
-    description: 'РџСЂРёРІСЏР·РєР° РЅРµ РЅР°Р№РґРµРЅР°',
+    description: 'Привязка не найдена',
   })
   async unbindOperator(
     @Body() dto: MasterUnbindOperatorDto,
@@ -206,24 +201,24 @@ export class MasterOperatorBindingController {
   }
 
   /**
-   * 6) РР·РјРµРЅРёС‚СЊ РЅРѕРјРµСЂ РѕРїРµСЂР°С‚РѕСЂР° РЅР° СЃС‚Р°РЅРєРµ
+   * 6) Изменить номер оператора на станке
    * PUT /machins/master/operator-binding/change-number
    */
   @Put('change-number')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'РР·РјРµРЅРёС‚СЊ РЅРѕРјРµСЂ РѕРїРµСЂР°С‚РѕСЂР° РЅР° СЃС‚Р°РЅРєРµ',
+    summary: 'Изменить номер оператора на станке',
     description:
-      'РР·РјРµРЅСЏРµС‚ РїРѕСЂСЏРґРєРѕРІС‹Р№ РЅРѕРјРµСЂ РѕРїРµСЂР°С‚РѕСЂР° РЅР° СЃС‚Р°РЅРєРµ. Р•СЃР»Рё РЅРѕРІС‹Р№ РЅРѕРјРµСЂ Р·Р°РЅСЏС‚ вЂ” РІСЃРµ РѕРїРµСЂР°С‚РѕСЂС‹ СЃ СЌС‚РёРј Рё Р±РѕР»СЊС€РёРјРё РЅРѕРјРµСЂР°РјРё СЃРґРІРёРіР°СЋС‚СЃСЏ РЅР° +1.',
+      'Изменяет порядковый номер оператора на станке. Если новый номер занят, операторы с этим и большими номерами сдвигаются на +1.',
   })
   @ApiResponse({
     status: 200,
-    description: 'РќРѕРјРµСЂ РѕРїРµСЂР°С‚РѕСЂР° РёР·РјРµРЅРµРЅ',
+    description: 'Номер оператора изменён',
     type: MasterChangeNumberResponseDto,
   })
   @ApiResponse({
     status: 404,
-    description: 'РћРїРµСЂР°С‚РѕСЂ РЅРµ РїСЂРёРІСЏР·Р°РЅ Рє СЃС‚Р°РЅРєСѓ',
+    description: 'Оператор не привязан к станку',
   })
   async changeOperatorNumber(
     @Body() dto: MasterChangeOperatorNumberDto,
