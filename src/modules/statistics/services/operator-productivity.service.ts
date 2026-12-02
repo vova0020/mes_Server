@@ -91,6 +91,28 @@ export class OperatorProductivityService {
     // Получаем ID только пользователей с ролью «оператор» — фильтруем по ним оба запроса
     const operatorRoleIds = await this.getOperatorIds();
 
+    // Получаем список станков, которые относятся к выбранному этапу.
+    // Это защищает фильтр от ситуаций, когда один станок встречается
+    // в разных данных маршрутов или его привязка относится к другому участку.
+    let stageMachineIds: number[] | null = null;
+    if (dto.stageId) {
+      const stageMachineRelations = await this.prisma.machineStage.findMany({
+        where: { stageId: dto.stageId },
+        select: { machineId: true },
+      });
+      stageMachineIds = Array.from(
+        new Set(stageMachineRelations.map((relation) => relation.machineId)),
+      );
+
+      if (dto.machineId && !stageMachineIds.includes(dto.machineId)) {
+        return [];
+      }
+
+      if (stageMachineIds.length === 0) {
+        return [];
+      }
+    }
+
     // 1. Получаем записи из MachineOperationHistory
     // Даты — опциональные фильтры: если дата не передана, ограничение по периоду не применяется
     // (ищем за всё время). Комбинирование любых фильтров: оператор / станок / этап / период.
@@ -104,6 +126,8 @@ export class OperatorProductivityService {
 
     if (dto.machineId) {
       operationWhere.machineId = dto.machineId;
+    } else if (stageMachineIds) {
+      operationWhere.machineId = { in: stageMachineIds };
     }
     if (dto.operatorId) {
       operationWhere.operatorId = dto.operatorId;
@@ -149,8 +173,8 @@ export class OperatorProductivityService {
       take: 10000,
     });
 
-    // 2. Получаем финальные станки (этапы упаковки) для определения их stageId
-    const finalStageMachines = await this.prisma.machineStage.findMany({
+    // 2. Получаем связи станков с этапами для определения этапа каждой записи
+    const machineStageRelations = await this.prisma.machineStage.findMany({
       include: {
         machine: {
           select: {
@@ -163,9 +187,9 @@ export class OperatorProductivityService {
         stage: true,
       },
     });
-    const finalMachineMap = new Map<number, any>();
-    for (const ms of finalStageMachines) {
-      finalMachineMap.set(ms.machineId, {
+    const machineStageMap = new Map<number, any>();
+    for (const ms of machineStageRelations) {
+      machineStageMap.set(ms.machineId, {
         machineId: ms.machineId,
         machineName: ms.machine.machineName,
         machineCode: ms.machine.machineCode,
@@ -175,24 +199,21 @@ export class OperatorProductivityService {
       });
     }
 
-    // 3. Получаем задачи упаковки, где операторы участвовали через junction
-    // Если запрошен конкретный станок, которого нет среди станков упаковки — пропускаем запрос
-    const skipPackingTasks = dto.machineId && !finalMachineMap.has(dto.machineId);
-    // Если запрошен конкретный этап — определяем, какие станки упаковки относятся к этому этапу
-    let packingMachineIdsForStage: number[] | null = null;
-    if (dto.stageId) {
-      packingMachineIdsForStage = Array.from(finalMachineMap.values())
-        .filter((m) => m.stageId === dto.stageId)
-        .map((m) => m.machineId);
-      // Если ни один станок упаковки не относится к запрошенному этапу — пропускаем
-      if (packingMachineIdsForStage.length === 0) {
-        packingMachineIdsForStage = null;
-      }
-    }
+    // 3. Получаем задачи упаковки для станков выбранного этапа.
+    // Станки упаковки включаются только тогда, когда они действительно
+    // привязаны к запрошенному stageId.
+    const packingMachineIds: number[] | null = dto.machineId
+      ? [dto.machineId]
+      : stageMachineIds;
+
+    const skipPackingTasks =
+      packingMachineIds === null
+        ? dto.machineId !== undefined && !machineStageMap.has(dto.machineId)
+        : packingMachineIds.length === 0;
 
     let packingTasks: any[] = [];
 
-    if (!skipPackingTasks && !(dto.stageId && !packingMachineIdsForStage)) {
+    if (!skipPackingTasks) {
       const packingWhere: any = {
         completedQuantity: { gt: 0 },
       };
@@ -200,21 +221,15 @@ export class OperatorProductivityService {
       if (Object.keys(packingDateFilter).length > 0) {
         packingWhere.completedAt = packingDateFilter;
       }
-      // Участвовали только операторы с ролью «оператор»
       if (dto.operatorId) {
         packingWhere.operators = { some: { userId: dto.operatorId } };
       } else if (operatorRoleIds.length > 0) {
         packingWhere.operators = { some: { userId: { in: operatorRoleIds } } };
       }
-      // Если запрошен конкретный станок упаковки — фильтруем по machineId
-      if (dto.machineId) {
-        packingWhere.machineId = dto.machineId;
-      }
-      // Если запрошен конкретный этап — фильтруем по станкам этого этапа
-      if (packingMachineIdsForStage) {
-        packingWhere.machineId = packingMachineIdsForStage.length === 1
-          ? packingMachineIdsForStage[0]
-          : { in: packingMachineIdsForStage };
+      if (packingMachineIds) {
+        packingWhere.machineId = packingMachineIds.length === 1
+          ? packingMachineIds[0]
+          : { in: packingMachineIds };
       }
 
       packingTasks = await this.prisma.packingTask.findMany({
@@ -285,7 +300,7 @@ export class OperatorProductivityService {
         // Пропускаем операторов, не имеющих роли «оператор»
         if (!operatorRoleIds.includes(op.userId)) continue;
 
-        const machineInfo = finalMachineMap.get(task.machineId);
+        const machineInfo = machineStageMap.get(task.machineId);
         const operatorName = op.operator
           ? `${op.operator.userDetail?.firstName ?? ''} ${op.operator.userDetail?.lastName ?? ''}`.trim() || null
           : null;
@@ -380,10 +395,35 @@ export class OperatorProductivityService {
     // 8. Получаем время авторизации (привязки к станкам) для каждого оператора
     const operatorIds = Array.from(operatorsMap.keys());
     if (operatorIds.length > 0) {
+      const bindingWhere: any = {
+        userId: { in: operatorIds },
+      };
+
+      if (dto.machineId) {
+        bindingWhere.machineId = dto.machineId;
+      } else if (stageMachineIds) {
+        bindingWhere.machineId = { in: stageMachineIds };
+      }
+
+      const bindingDateFilter = this.buildDateFilter(dto);
+      if (bindingDateFilter.gte || bindingDateFilter.lte) {
+        const overlapConditions: any[] = [{ unboundAt: null }];
+
+        if (bindingDateFilter.gte) {
+          overlapConditions.push({ unboundAt: { gte: bindingDateFilter.gte } });
+        }
+
+        bindingWhere.OR = overlapConditions;
+
+        if (bindingDateFilter.lte) {
+          bindingWhere.boundAt = { lte: bindingDateFilter.lte };
+        } else {
+          bindingWhere.boundAt = { lte: new Date() };
+        }
+      }
+
       const bindings = await this.prisma.operatorMachineBinding.findMany({
-        where: {
-          userId: { in: operatorIds },
-        },
+        where: bindingWhere,
         select: {
           userId: true,
           machineId: true,
@@ -403,14 +443,23 @@ export class OperatorProductivityService {
 
       const bindingCountByOperator = new Map<number, number>();
       for (const b of bindings) {
-        // Считаем длительность привязки
-        let end = b.unboundAt;
-        if (!end) {
-          // Для активных привязок берём текущее время
-          end = new Date();
+        // Считаем длительность привязки с ограничением выбранным периодом.
+        let bindingStart = b.boundAt;
+        let bindingEnd = b.unboundAt ?? new Date();
+
+        if (bindingDateFilter.gte && bindingStart < bindingDateFilter.gte) {
+          bindingStart = bindingDateFilter.gte;
         }
+        if (bindingDateFilter.lte && bindingEnd > bindingDateFilter.lte) {
+          bindingEnd = bindingDateFilter.lte;
+        }
+
+        if (bindingEnd < bindingStart) {
+          continue;
+        }
+
         const duration = Math.floor(
-          (end.getTime() - b.boundAt.getTime()) / 1000,
+          (bindingEnd.getTime() - bindingStart.getTime()) / 1000,
         );
         const summary = operatorsMap.get(b.userId);
         if (summary) {
