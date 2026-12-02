@@ -19,14 +19,15 @@ export class OperatorWorkMonitorService {
    * к станку (если привязка была совершена за текущие сутки).
    */
   async getOperatorStatus(): Promise<WorkMonitorOperatorDto[]> {
-    const startOfDayUtc = this.getStartOfDayMoscowAsUtc();
+    const now = new Date();
+    const startOfDayUtc = this.getStartOfDayMoscowAsUtc(now);
 
-    // Все активные привязки за текущие сутки
-    const bindings = await this.prisma.operatorMachineBinding.findMany({
+    // Текущая привязка оператора не ограничивается началом текущего дня:
+    // открытая привязка может быть начата вчера.
+    const activeBindings = await this.prisma.operatorMachineBinding.findMany({
       where: {
         isActive: true,
         unboundAt: null,
-        boundAt: { gte: startOfDayUtc },
       },
       include: {
         user: {
@@ -60,8 +61,8 @@ export class OperatorWorkMonitorService {
     });
 
     // Строим карту привязок по userId для быстрого доступа
-    const bindingByUser = new Map<number, any>();
-    for (const binding of bindings) {
+    const bindingByUser = new Map<number, (typeof activeBindings)[number]>();
+    for (const binding of activeBindings) {
       bindingByUser.set(binding.userId, binding);
     }
 
@@ -91,6 +92,49 @@ export class OperatorWorkMonitorService {
       ],
     });
 
+    const operatorIds = operators.map((operator) => operator.userId);
+
+    // Суммарная длительность привязок за сегодняшние сутки:
+    // завершённые привязки + истекшая часть открытой привязки.
+    // isActive и отсутствие isActive не влияют на расчёт.
+    const totalBindings = operatorIds.length
+      ? await this.prisma.operatorMachineBinding.findMany({
+          where: {
+            userId: { in: operatorIds },
+            boundAt: { lte: now },
+            OR: [{ unboundAt: null }, { unboundAt: { gte: startOfDayUtc } }],
+          },
+          select: {
+            userId: true,
+            boundAt: true,
+            unboundAt: true,
+          },
+        })
+      : [];
+
+    const totalBoundSecondsByUser = new Map<number, number>();
+    for (const binding of totalBindings) {
+      const bindingStart =
+        binding.boundAt < startOfDayUtc ? startOfDayUtc : binding.boundAt;
+      const bindingEnd = binding.unboundAt
+        ? binding.unboundAt < now
+          ? binding.unboundAt
+          : now
+        : now;
+
+      if (bindingEnd <= bindingStart) {
+        continue;
+      }
+
+      const durationSeconds = Math.floor(
+        (bindingEnd.getTime() - bindingStart.getTime()) / 1000,
+      );
+      totalBoundSecondsByUser.set(
+        binding.userId,
+        (totalBoundSecondsByUser.get(binding.userId) ?? 0) + durationSeconds,
+      );
+    }
+
     return operators.map((operator) => {
       const binding = bindingByUser.get(operator.userId);
       const lastName = operator.userDetail?.lastName ?? '';
@@ -107,6 +151,8 @@ export class OperatorWorkMonitorService {
           stageName: null,
           operatorNumber: null,
           boundAt: null,
+          totalBoundSecondsToday:
+            totalBoundSecondsByUser.get(operator.userId) ?? 0,
         };
       }
 
@@ -126,6 +172,8 @@ export class OperatorWorkMonitorService {
         stageName,
         operatorNumber: binding.operatorNumber,
         boundAt: binding.boundAt.toISOString(),
+        totalBoundSecondsToday:
+          totalBoundSecondsByUser.get(binding.userId) ?? 0,
       };
     });
   }
@@ -144,8 +192,7 @@ export class OperatorWorkMonitorService {
   /**
    * Возвращает начало текущих суток по времени Moscow (UTC+3) в виде Date (UTC).
    */
-  private getStartOfDayMoscowAsUtc(): Date {
-    const now = new Date(); // UTC сейчас
+  private getStartOfDayMoscowAsUtc(now: Date): Date {
     // Переводим в время Moscow
     const moscowTime = new Date(now.getTime() + this.MOSCOW_OFFSET_MS);
     const startOfMoscowDay = new Date(moscowTime);

@@ -17,4 +17,6 @@ export interface WorkMonitorOperatorDto {
   operatorNumber: number | null;
   /** Время привязки к станку (начало текущей привязки, сегодня) */
   boundAt: string | null;
+  /** Суммарное время всех привязок за текущие сутки в секундах */
+  totalBoundSecondsToday: number;
 }
