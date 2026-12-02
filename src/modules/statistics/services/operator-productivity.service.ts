@@ -168,6 +168,17 @@ export class OperatorProductivityService {
             },
           },
         },
+        part: {
+          select: {
+            finishedLength: true,
+            finishedWidth: true,
+            thickness: true,
+            edgingNameL1: true,
+            edgingNameL2: true,
+            edgingNameW1: true,
+            edgingNameW2: true,
+          },
+        },
       },
       orderBy: { completedAt: 'desc' },
       take: 10000,
@@ -259,6 +270,22 @@ export class OperatorProductivityService {
               loadUnit: true,
             },
           },
+          package: {
+            select: {
+              composition: {
+                select: {
+                  finishedLength: true,
+                  finishedWidth: true,
+                  thickness: true,
+                  edgingNameL1: true,
+                  edgingNameL2: true,
+                  edgingNameW1: true,
+                  edgingNameW2: true,
+                  quantityPerPackage: true,
+                },
+              },
+            },
+          },
         },
         orderBy: { completedAt: 'desc' },
         take: 10000,
@@ -285,7 +312,11 @@ export class OperatorProductivityService {
         machineCode: op.machine.machineCode,
         machineLoadUnit: op.machine.loadUnit,
         operationId: op.operationId,
-        quantityProcessed: Number(op.quantityProcessed),
+        quantityProcessed: this.calculateQuantityInMachineUnit(
+          op.machine.loadUnit,
+          Number(op.quantityProcessed),
+          op.part,
+        ),
         startedAt: op.startedAt,
         completedAt: op.completedAt,
         durationSeconds: op.duration,
@@ -316,7 +347,11 @@ export class OperatorProductivityService {
           machineCode: task.machine.machineCode,
           machineLoadUnit: task.machine.loadUnit,
           operationId: task.taskId,
-          quantityProcessed: Number(task.completedQuantity),
+          quantityProcessed: this.calculatePackingQuantityInMachineUnit(
+            task.machine.loadUnit,
+            Number(task.completedQuantity),
+            task.package?.composition ?? [],
+          ),
           startedAt: task.assignedAt,
           completedAt: task.completedAt || task.assignedAt,
           durationSeconds: task.completedAt
@@ -620,5 +655,79 @@ export class OperatorProductivityService {
       machineCode: m.machineCode,
       loadUnit: m.loadUnit,
     }));
+  }
+
+  /**
+   * Рассчитывает количество в единицах измерения станка.
+   * Учитывает, что часть операций может не иметь деталей (например, для простых операций).
+   */
+  private calculateQuantityInMachineUnit(
+    machineUnit: string | null,
+    quantityInPieces: number,
+    part: any,
+  ): number {
+    if (!part || !Number.isFinite(quantityInPieces)) return 0;
+
+    const unit = (machineUnit ?? '').trim().toLowerCase();
+    const pieces = Number(quantityInPieces) || 0;
+
+    if (unit === 'шт' || unit === 'pcs' || unit === 'шт.' || unit === '') {
+      return pieces;
+    }
+
+    const length = Number(part.finishedLength || 0);
+    const width = Number(part.finishedWidth || 0);
+    const thickness = Number(part.thickness || 0);
+
+    if (unit === 'м²' || unit === 'м2') {
+      return length > 0 && width > 0
+        ? (length * width * pieces) / 1000000
+        : 0;
+    }
+
+    if (unit === 'м³' || unit === 'м3') {
+      return length > 0 && width > 0 && thickness > 0
+        ? (length * width * thickness * pieces) / 1000000000
+        : 0;
+    }
+
+    if (unit === 'м') {
+      return length > 0 ? (length * pieces) / 1000 : 0;
+    }
+
+    if (unit === 'м кромки' || unit === 'м обработки торца') {
+      let edgeLength = 0;
+      if (part.edgingNameL1) edgeLength += length;
+      if (part.edgingNameL2) edgeLength += length;
+      if (part.edgingNameW1) edgeLength += width;
+      if (part.edgingNameW2) edgeLength += width;
+      return edgeLength > 0 ? (edgeLength * pieces) / 1000 : 0;
+    }
+
+    // Неизвестную единицу не считаем допустимым пересчётом — считаем в штуках.
+    return pieces;
+  }
+
+  /**
+   * Рассчитывает количество в единицах измерения станка на основании состава упаковки.
+   * Учитывает, что часть упаковок может не иметь состава (например, для простых упаковок).
+   */
+  private calculatePackingQuantityInMachineUnit(
+    machineUnit: string | null,
+    completedPackages: number,
+    composition: any[],
+  ): number {
+    const unit = (machineUnit ?? '').trim().toLowerCase();
+    const packages = Number(completedPackages) || 0;
+
+    if (unit === 'шт' || unit === 'pcs' || unit === 'шт.' || unit === '') {
+      return packages;
+    }
+
+    return (composition ?? []).reduce((total, item) => {
+      const piecesPerPackage = Number(item.quantityPerPackage || 0);
+      const pieces = piecesPerPackage * packages;
+      return total + this.calculateQuantityInMachineUnit(unit, pieces, item);
+    }, 0);
   }
 }
