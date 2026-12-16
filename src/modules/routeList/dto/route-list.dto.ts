@@ -52,6 +52,15 @@ export class PalletRouteDataDto {
   edgingSkuL1: string | null;
 
   @ApiProperty({
+    description: 'Наименование облицовки кромки L2',
+    nullable: true,
+  })
+  edgingNameL2: string | null;
+
+  @ApiProperty({ description: 'Артикул облицовки кромки L2', nullable: true })
+  edgingSkuL2: string | null;
+
+  @ApiProperty({
     description: 'Наименование облицовки кромки W1',
     nullable: true,
   })
@@ -59,6 +68,15 @@ export class PalletRouteDataDto {
 
   @ApiProperty({ description: 'Артикул облицовки кромки W1', nullable: true })
   edgingSkuW1: string | null;
+
+  @ApiProperty({
+    description: 'Наименование облицовки кромки W2',
+    nullable: true,
+  })
+  edgingNameW2: string | null;
+
+  @ApiProperty({ description: 'Артикул облицовки кромки W2', nullable: true })
+  edgingSkuW2: string | null;
 
   @ApiProperty({ description: 'Готовая длина детали', nullable: true })
   finishedLength: number | null;

@@ -13,8 +13,12 @@ export interface PalletRouteData {
   totalOrderQuantity: number;
   edgingNameL1: string | null;
   edgingSkuL1: string | null;
+  edgingNameL2: string | null;
+  edgingSkuL2: string | null;
   edgingNameW1: string | null;
   edgingSkuW1: string | null;
+  edgingNameW2: string | null;
+  edgingSkuW2: string | null;
   finishedLength: number | null;
   finishedWidth: number | null;
   groove: string | null;
@@ -163,8 +167,12 @@ export class RouteListService {
         totalOrderQuantity: Number(totalOrderQuantity._sum.totalQuantity) || 0,
         edgingNameL1: detailInfo?.edgingNameL1 || null,
         edgingSkuL1: detailInfo?.edgingSkuL1 || null,
+        edgingNameL2: detailInfo?.edgingNameL2 || null,
+        edgingSkuL2: detailInfo?.edgingSkuL2 || null,
         edgingNameW1: detailInfo?.edgingNameW1 || null,
         edgingSkuW1: detailInfo?.edgingSkuW1 || null,
+        edgingNameW2: detailInfo?.edgingNameW2 || null,
+        edgingSkuW2: detailInfo?.edgingSkuW2 || null,
         finishedLength: detailInfo?.finishedLength || null,
         finishedWidth: detailInfo?.finishedWidth || null,
         groove: detailInfo?.groove || null,
