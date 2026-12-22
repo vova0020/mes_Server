@@ -122,6 +122,11 @@ export class WorkMonitorService {
         (m) => m.status === MachineStatus.ACTIVE,
       ).length;
 
+      // Единица измерения — берётся из loadUnit станков этапа.
+      // Если у станков разные единицы — берётся первая встречающаяся.
+      // Если ни у одного не задана — «шт».
+      const unit = machines.find((m) => m.loadUnit)?.loadUnit ?? 'шт';
+
       stageProgress.push({
         stageId: stage.stageId,
         stageName: stage.stageName,
@@ -130,6 +135,7 @@ export class WorkMonitorService {
         readyForProcessing: Math.round(readyForProcessing),
         totalWorkplaces: machines.length,
         activeWorkplaces: activeMachines,
+        unit,
       });
     }
 

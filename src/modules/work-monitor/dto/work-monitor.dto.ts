@@ -11,6 +11,7 @@ export interface StageProgressDto {
   readyForProcessing: number;
   totalWorkplaces: number;
   activeWorkplaces: number;
+  unit: string;
 }
 
 export interface MachineWorkplaceDto {
